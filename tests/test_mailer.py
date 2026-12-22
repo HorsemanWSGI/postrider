@@ -43,7 +43,7 @@ def test_login_over_tls(server):
 
 def test_credentials_are_never_sent_in_clear(server):
     server.has_extn.return_value = False
-    with pytest.raises(RuntimeError):
+    with pytest.raises(smtplib.SMTPNotSupportedError):
         connect(user="me", password="secret")
     server.login.assert_not_called()
     server.close.assert_called_once()
@@ -78,3 +78,28 @@ def test_silent_server_does_not_block():
         port = silent.getsockname()[1]
         with pytest.raises(smtplib.SMTPServerDisconnected):
             connect(host="127.0.0.1", port=port, timeout=0.1)
+
+
+def test_connection_is_closed_with_quit(server):
+    with Courrier(SMTPConfiguration.factory()).sender():
+        server.quit.assert_not_called()
+    server.quit.assert_called_once_with()
+
+
+@pytest.mark.parametrize("error", [
+    smtplib.SMTPServerDisconnected("gone"),
+    smtplib.SMTPResponseException(421, b"timeout"),
+    ConnectionResetError("reset"),
+])
+def test_failed_quit_is_ignored(server, error):
+    server.quit.side_effect = error
+    with Courrier(SMTPConfiguration.factory()).sender():
+        pass
+    server.close.assert_called_once_with()
+
+
+def test_error_is_not_hidden_by_quit(server):
+    server.quit.side_effect = smtplib.SMTPServerDisconnected("gone")
+    with pytest.raises(ZeroDivisionError):
+        with Courrier(SMTPConfiguration.factory()).sender():
+            raise ZeroDivisionError

@@ -54,10 +54,7 @@ class Courrier:
         server.set_debuglevel(self.config.debug)
         code, response = server.ehlo()
         if code < 200 or code >= 300:
-            raise RuntimeError(
-                'Error sending EHLO to the SMTP server '
-                f'(code={code}, response={response})'
-            )
+            raise smtplib.SMTPHeloError(code, response)
         # If we can encrypt this session, do it
         encrypted = server.has_extn("STARTTLS")
         if encrypted:
@@ -65,7 +62,7 @@ class Courrier:
             server.ehlo()  # re-identify ourselves over TLS connection
         if self.config.user:
             if not encrypted:
-                raise RuntimeError(
+                raise smtplib.SMTPNotSupportedError(
                     'The SMTP server does not support STARTTLS: '
                     'refusing to send the credentials in clear text'
                 )
@@ -90,4 +87,7 @@ class Courrier:
         try:
             yield server.send_message
         finally:
-            server.close()
+            try:
+                server.quit()
+            except OSError:  # including SMTPException
+                server.close()

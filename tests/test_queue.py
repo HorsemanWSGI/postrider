@@ -234,3 +234,19 @@ def test_failed_is_set_when_the_box_is_not_processed(
         Courrier(SMTPConfiguration.factory()), box, 0, forever=False)
     worker.run()
     assert worker.failed is failed
+
+
+@pytest.mark.parametrize("error, debug, traceback", [
+    (ConnectionRefusedError("refused"), False, False),
+    (ConnectionRefusedError("refused"), True, True),
+    (TypeError("bug"), False, True),
+])
+def test_only_unexpected_errors_have_a_traceback(
+        box, server, caplog, error, debug, traceback):
+    caplog.set_level("DEBUG" if debug else "INFO")
+    add(box, "a@example.com")
+    server.ehlo.side_effect = error
+    process(box)
+    [record] = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert repr(error) in record.getMessage()
+    assert bool(record.exc_info) is traceback

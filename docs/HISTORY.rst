@@ -47,6 +47,13 @@ CHANGES
 
   * The worker no longer connects to the server when the mailbox is empty.
 
+  * The configuration errors are now explained.
+
+  * The logs give the name of the box. An unreachable server takes a single line,
+    or a full traceback with `--debug`.
+
+  * The connection to the SMTP server is now closed with a `QUIT` command.
+
   * `postrider testmail` now takes the recipient as an argument.
 
   * `create_message` now sets the `Date` and `Message-ID` headers.

@@ -25,8 +25,9 @@ class ProcessorThread(threading.Thread):
     def __init__(self, mailer: Courrier, mailbox: Maildir, interval: float,
                  max_age: float = MAX_AGE,
                  failed_folder: str = FAILED_FOLDER,
-                 forever: bool = True):
-        super().__init__(name=__name__)
+                 forever: bool = True,
+                 name: str = __name__):
+        super().__init__(name=name)
         self.mailer = mailer
         self.mailbox = mailbox
         self.interval = interval
@@ -126,12 +127,16 @@ class ProcessorThread(threading.Thread):
             try:
                 self.salvo()
                 self.failed = False
-            except Exception:
+            except Exception as error:
                 self.failed = True
-                logger.exception(
-                    'salvo failed; will retry in %.1fs', self.interval
+                # OSError: network, SMTP or file error. Others are bugs.
+                expected = isinstance(error, OSError)
+                debug = logger.isEnabledFor(logging.DEBUG)
+                logger.error(
+                    f'Cannot process the mailbox: {error!r}',
+                    exc_info=debug or not expected,
                 )
             if not self.forever:
                 break
-            logger.debug(f'Sleeping for {self.interval}.')
+            logger.debug(f'Sleeping for {self.interval}s.')
             self.stopping.wait(self.interval)

@@ -1,4 +1,6 @@
+import logging
 import signal
+import threading
 from mailbox import Maildir
 from unittest.mock import patch
 
@@ -30,12 +32,14 @@ def write_config(tmp_path, options=""):
 
 @pytest.mark.parametrize("options, expected", [
     ("", {
+        "name": "mine",
         "interval": 5.0,
         "max_age": MAX_AGE,
         "failed_folder": FAILED_FOLDER,
         "forever": True,
     }),
     ('interval = 0.1\nmax_age = 60\nfailed_folder = "rejected"', {
+        "name": "mine",
         "interval": 0.1,
         "max_age": 60,
         "failed_folder": "rejected",
@@ -103,3 +107,48 @@ def test_logging_level_from_envvar(tmp_path, monkeypatch):
     with patch("logging.basicConfig") as basic_config:
         configure_logging(read_configuration(tmp_path / "none.toml"))
     assert basic_config.call_args.kwargs["level"] == "ERROR"
+
+
+@pytest.mark.parametrize("content, expected", [
+    ("[smtp", "not a valid TOML file"),
+    ("", "[smtp] section is missing"),
+    ("[smtp]", "[box] section is missing"),
+    ("[smtp]\n[box.mine]", '"path" is missing in [box.mine]'),
+    ('[smtp]\n[box.mine]\npath = "{path}"',
+     "[worker.mine] section is missing"),
+    ('[smtp]\n[box.mine]\npath = "{path}"\n[worker.other]',
+     "[worker.mine] section is missing"),
+    ('[smtp]\n[box.a]\npath = "{path}"\n[box.b]\npath = "{path}"\n'
+     "[worker.a]\n[worker.b]", "[box.a] and [box.b] have the same path"),
+])
+def test_configuration_errors(tmp_path, content, expected):
+    config = tmp_path / "post.toml"
+    config.write_text(content.format(path=tmp_path / "box"))
+    with pytest.raises(SystemExit) as error:
+        sender(config)
+    assert expected in error.value.code
+    assert str(config) in error.value.code
+
+
+def test_missing_configuration_file(tmp_path):
+    with pytest.raises(SystemExit) as error:
+        sender(tmp_path / "none.toml")
+    assert "no such file" in error.value.code
+
+
+def test_testmail_to_an_unknown_box(tmp_path):
+    with pytest.raises(SystemExit) as error:
+        postrider.testmail(write_config(tmp_path), "other", "you@example.com")
+    assert "[box.other] section is missing" in error.value.code
+
+
+def test_logs_name_the_box(tmp_path, capsys):
+    root = logging.getLogger()
+    with patch.object(root, "handlers", []):
+        configure_logging(read_configuration(tmp_path / "none.toml"))
+        thread = threading.Thread(
+            target=logging.getLogger("postrider.queue").error,
+            args=("Hello",), name="mine")
+        thread.start()
+        thread.join()
+    assert "ERROR [mine] Hello" in capsys.readouterr().out

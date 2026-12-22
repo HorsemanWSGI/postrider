@@ -27,6 +27,36 @@ def read_configuration(*config_files: str) -> Mapping:
 
 
 
+def load_configuration(config: Path) -> Mapping:
+    """Read the configuration file of a command, or exit with an error."""
+    if not Path(config).is_file():
+        sys.exit(f"{config}: no such file")
+    settings = read_configuration(config)
+    try:
+        settings.get("smtp")  # the file is read at the first access
+    except ValueError as error:
+        sys.exit(f"{config}: not a valid TOML file: {error}")
+    return settings
+
+
+def get_section(config: Path, settings: Mapping, *names: str) -> Mapping:
+    """Get a section of the configuration, or exit with an error."""
+    section = settings
+    for name in names:
+        section = section.get(name)
+        if section is None:
+            sys.exit(f"{config}: [{'.'.join(names)}] section is missing")
+    return section
+
+
+def get_box_path(config: Path, settings: Mapping, name: str) -> Path:
+    """Get the path of a box, or exit with an error."""
+    path = get_section(config, settings, "box", name).get("path")
+    if path is None:
+        sys.exit(f'{config}: "path" is missing in [box.{name}]')
+    return Path(path).resolve()
+
+
 def create_message(
     origin: str,
     targets: str | Iterable[str],
@@ -80,7 +110,7 @@ def configure_logging(settings, debug: bool = False):
     stream_handler.setLevel(log_level)
     logging.basicConfig(
         level=log_level,
-        format="%(asctime)s %(levelname)s %(module)s %(message)s",
+        format="%(asctime)s %(levelname)s [%(threadName)s] %(message)s",
         handlers=[stream_handler],
     )
     logger = logging.getLogger("postrider")
@@ -110,17 +140,20 @@ def stop_on_signal(workers: Iterable[ProcessorThread]):
 
 @cli
 def sender(config: Path, once: bool = False, debug: bool = False):
-    settings = read_configuration(config)
+    settings = load_configuration(config)
     logger = configure_logging(settings, debug=debug)
     logger.info("Start Mail Sender")
-    mailer = Courrier(SMTPConfiguration.factory(**settings.smtp))
+    mailer = Courrier(SMTPConfiguration.factory(
+        **get_section(config, settings, "smtp")))
 
     workers = {}
-    for name, conf in settings.box.items():
-        path = Path(conf.path).resolve()
-        assert path not in workers
+    for name in get_section(config, settings, "box"):
+        path = get_box_path(config, settings, name)
+        if path in workers:
+            sys.exit(f"{config}: [box.{workers[path].name}] and [box.{name}] "
+                     "have the same path")
+        options = get_section(config, settings, "worker", name)
         mailbox = LockableMaildir(path)
-        options = settings.worker[name]
         workers[path] = ProcessorThread(
             mailer,
             mailbox,
@@ -128,6 +161,7 @@ def sender(config: Path, once: bool = False, debug: bool = False):
             max_age=options.get("max_age", MAX_AGE),
             failed_folder=options.get("failed_folder", FAILED_FOLDER),
             forever=not once,
+            name=name,
         )
 
     with stop_on_signal(workers.values()):
@@ -143,8 +177,8 @@ def sender(config: Path, once: bool = False, debug: bool = False):
 
 @cli
 def testmail(config: Path, boxname: str, recipient: str):
-    settings = read_configuration(config)
-    mailbox = Maildir(settings.box[boxname].path)
+    settings = load_configuration(config)
+    mailbox = Maildir(get_box_path(config, settings, boxname))
     msg = create_message(
         "test@test.org",
         [recipient],
