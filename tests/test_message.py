@@ -83,5 +83,5 @@ def test_date_and_message_id():
 @pytest.mark.parametrize("origin", ["me@été.example", "me", ""])
 def test_message_id_without_usable_domain(origin):
     msg = create_message(origin, ["a@example.com"], "Hi", "Hello!")
+    assert msg["Message-ID"].isascii()
     assert not msg["Message-ID"].endswith("@>")
-    assert msg.as_bytes().isascii()

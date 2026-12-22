@@ -1,8 +1,8 @@
 import os
 from pathlib import Path
+
 from postrider import read_configuration
 from postrider.mailer import SMTPConfiguration
-from dynaconf import Dynaconf
 
 
 HERE = Path(__file__).parent

@@ -3,6 +3,7 @@ import smtplib
 import threading
 import time
 from mailbox import ExternalClashError, Maildir, MaildirMessage
+
 from .mailer import Courrier
 
 

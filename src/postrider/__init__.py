@@ -1,5 +1,5 @@
-import sys
 import logging
+import sys
 from collections.abc import Iterable, Mapping
 from email import policy
 from email.message import EmailMessage
@@ -7,11 +7,12 @@ from email.utils import localtime, make_msgid
 from io import IOBase
 from mailbox import Maildir
 from pathlib import Path
-from minicli import cli, run
-from .maildir import LockableMaildir
-from .mailer import SMTPConfiguration, Courrier
-from .queue import FAILED_FOLDER, MAX_AGE, ProcessorThread
 
+from minicli import cli, run
+
+from .maildir import LockableMaildir
+from .mailer import Courrier, SMTPConfiguration
+from .queue import FAILED_FOLDER, MAX_AGE, ProcessorThread
 
 
 def read_configuration(*config_files: str) -> Mapping:
@@ -106,10 +107,10 @@ def sender(config: Path, once: bool = False, debug: bool = False):
             forever=not once,
         )
 
-    for name, worker in workers.items():
+    for worker in workers.values():
         worker.start()
 
-    for name, worker in workers.items():
+    for worker in workers.values():
         worker.join()
 
 

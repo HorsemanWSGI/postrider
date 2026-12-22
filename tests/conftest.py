@@ -1,6 +1,8 @@
-import pytest
 from email.message import EmailMessage
 from unittest.mock import patch
+
+import pytest
+
 from postrider.maildir import LockableMaildir
 
 
@@ -38,6 +40,8 @@ def server():
 @pytest.fixture
 def msg():
     msg = EmailMessage()
-    msg["From"], msg["To"], msg["Subject"] = "me@example.com", "you@example.com", "Hi"
+    msg["From"] = "me@example.com"
+    msg["To"] = "you@example.com"
+    msg["Subject"] = "Hi"
     msg.set_content("Hello!")
     return msg

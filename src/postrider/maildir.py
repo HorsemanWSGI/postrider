@@ -24,7 +24,8 @@ class LockableMaildir(Maildir):
             fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             lock_file.close()
-            raise ExternalClashError(f"{self.lock_path} is already locked")
+            raise ExternalClashError(
+                f"{self.lock_path} is already locked") from None
         except Exception:
             lock_file.close()
             raise

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from postrider.mailer import SMTPConfiguration, Courrier
+from postrider.mailer import Courrier, SMTPConfiguration
 
 
 def connect(**options):
