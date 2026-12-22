@@ -14,6 +14,12 @@ def add(box, *recipients):
         create_message("me@example.com", recipients, "Hi", "Hello!"))
 
 
+def expire(box, key):
+    message = box[key]
+    message.set_date(time.time() - MAX_AGE - 60)
+    box[key] = message
+
+
 def process(box, **options):
     courrier = Courrier(SMTPConfiguration.factory())
     ProcessorThread(courrier, box, 0, forever=False, **options).run()
@@ -82,11 +88,27 @@ def test_temporary_refusal_is_retried_without_blocking(box, server):
 
 
 def test_temporary_refusal_ends_after_max_age(box, server):
-    key = add(box, "busy@example.com")
-    message = box[key]
-    message.set_date(time.time() - MAX_AGE - 60)
-    box[key] = message
+    expire(box, add(box, "busy@example.com"))
     server.replies["busy@example.com"] = refused(451, "busy@example.com")
+    process(box)
+    assert len(box) == 0
+    assert len(failed(box)) == 1
+
+
+def test_requeued_message_gets_a_new_max_age(box, server):
+    server.replies["busy@example.com"] = refused(451, "busy@example.com")
+    expire(box, add(box, "busy@example.com"))
+    process(box)
+    [message] = failed(box)
+    box.get_folder("failed").clear()
+
+    key = box.add(message)  # keeps the old date
+    process(box)
+    assert failed(box) == []
+    assert box[key]["X-Postrider-Error"] is None
+    assert time.time() - box[key].get_date() < 60
+
+    expire(box, key)
     process(box)
     assert len(box) == 0
     assert len(failed(box)) == 1

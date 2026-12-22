@@ -9,6 +9,7 @@ CHANGES
   * A refused message no longer blocks the mailbox. It is retried if the
     refusal is temporary, for up to `max_age` seconds, or moved to the
     `failed_folder` folder with the reason in its `X-Postrider-Error` header.
+    A message moved back from this folder is retried as if it were new.
 
   * A message refused for only some of its recipients is no longer lost: a copy
     is kept in the `failed_folder` folder.

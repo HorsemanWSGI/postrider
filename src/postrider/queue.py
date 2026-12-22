@@ -70,7 +70,11 @@ class ProcessorThread(threading.Thread):
         self.mailbox.discard(key)
 
     def process(self, sender, key: str, msg: MaildirMessage):
-        del msg[ERROR_HEADER]  # present if the message was put back
+        if ERROR_HEADER in msg:
+            # The message was put back from the failed folder: start afresh.
+            del msg[ERROR_HEADER]
+            msg.set_date(time.time())
+            self.mailbox[key] = msg
         logger.info(f"Sending {key}: {msg['From']} => {msg['To']}.")
         try:
             refused = sender(msg)

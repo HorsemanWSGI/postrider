@@ -69,7 +69,13 @@ Each ``box`` needs a ``worker`` of the same name, even if it is empty::
 
 ``failed_folder``
   Maildir folder that receives the undelivered messages. Their
-  ``X-Postrider-Error`` header gives the reason.
+  ``X-Postrider-Error`` header gives the reason. To send them again, move them
+  back to the box: they are then retried for ``max_age`` seconds, as if they
+  were new::
+
+    $ mv /var/spool/postrider/mine/.failed/new/* /var/spool/postrider/mine/new/
+
+  If only some recipients were refused, all of them get the message again.
 
 The connection is encrypted when the server supports STARTTLS. The user and the
 password are never sent over an unencrypted connection.
