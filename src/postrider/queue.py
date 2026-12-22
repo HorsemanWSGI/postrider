@@ -27,12 +27,13 @@ class ProcessorThread(threading.Thread):
         self.mailbox.lock()
         try:
             with self.mailer.sender() as sender:
-                for key, message in self.mailbox.iteritems():
+                for key, msg in self.mailbox.iteritems():
                     if not self._running:
                         logger.warning('Processor was stopped.')
                         raise StopIteration('Thread has stopped running')
-                    logger.debug(f'Sending {key}.')
-                    sender(message)
+                    logger.info(
+                        f"Sending {key}: {msg['From']} => {msg['To']}.")
+                    sender(msg)
                     logger.debug(f'Discarding {key}.')
                     self.mailbox.discard(key)
         finally:
