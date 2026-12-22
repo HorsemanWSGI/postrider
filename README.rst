@@ -24,7 +24,11 @@ Start the worker, with the example configuration::
 
 Add a test message to the box named ``mine``::
 
-  $ postrider testmail post.toml mine
+  $ postrider testmail post.toml mine you@example.com
+
+To process each box once and exit, for example from cron::
+
+  $ postrider sender post.toml --once
 
 
 Configuration
@@ -40,6 +44,7 @@ Each ``box`` needs a ``worker`` of the same name, even if it is empty::
   port = 25
   user = "me"
   verify_tls = true
+  timeout = 600
 
   [box.mine]
   path = "/var/spool/postrider/mine"
@@ -51,6 +56,10 @@ Each ``box`` needs a ``worker`` of the same name, even if it is empty::
 
 ``verify_tls``
   Set it to ``false`` to accept a self-signed certificate.
+
+``timeout``
+  Seconds to wait for an answer of the server. A server may need up to 10
+  minutes to accept a message: with a lower value, it could be sent twice.
 
 ``interval``
   Seconds between two deliveries.

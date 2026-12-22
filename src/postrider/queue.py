@@ -25,13 +25,15 @@ class ProcessorThread(threading.Thread):
 
     def __init__(self, mailer: Courrier, mailbox: Maildir, interval: float,
                  max_age: float = MAX_AGE,
-                 failed_folder: str = FAILED_FOLDER):
+                 failed_folder: str = FAILED_FOLDER,
+                 forever: bool = True):
         super().__init__(name=__name__)
         self.mailer = mailer
         self.mailbox = mailbox
         self.interval = interval
         self.max_age = max_age
         self.failed_folder = failed_folder
+        self.forever = forever
         self.daemon = True
 
     def stop(self):
@@ -104,7 +106,7 @@ class ProcessorThread(threading.Thread):
         finally:
             self.mailbox.unlock()
 
-    def run(self, forever: bool = True):
+    def run(self):
         self._running = True
         while self._running:
             try:
@@ -116,7 +118,7 @@ class ProcessorThread(threading.Thread):
                 logger.exception(
                     'salvo failed; will retry in %.1fs', self.interval
                 )
-            if not forever:
+            if not self.forever:
                 self._running = False
                 break
             logger.debug(f'Sleeping for {self.interval}.')

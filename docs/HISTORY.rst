@@ -32,6 +32,17 @@ CHANGES
 
   * The `logging` section of the configuration is now optional.
 
+  * A server that stops answering no longer blocks a worker: see the `timeout`
+    SMTP option.
+
+  * `forever` is now an argument of `ProcessorThread`, no longer of its `run`
+    method. The `--forever` option of `postrider sender`, which had no effect,
+    is replaced by `--once`.
+
+  * `postrider testmail` now takes the recipient as an argument.
+
+  * `create_message` now sets the `Date` and `Message-ID` headers.
+
 
 0.3 (2026-10-16)
 ----------------

@@ -3,6 +3,7 @@ import logging
 from collections.abc import Iterable, Mapping
 from email import policy
 from email.message import EmailMessage
+from email.utils import localtime, make_msgid
 from io import IOBase
 from mailbox import Maildir
 from pathlib import Path
@@ -44,6 +45,11 @@ def create_message(
     msg["From"] = origin
     msg["To"] = ", ".join(targets)
     msg["Subject"] = subject
+    msg["Date"] = localtime()
+    # Without a usable domain, make_msgid falls back to the host name.
+    domain = msg["From"].addresses[0].domain if msg["From"].addresses else ""
+    msg["Message-ID"] = make_msgid(
+        domain=domain if domain and domain.isascii() else None)
     msg.set_content(text)
 
     if html is not None:
@@ -79,7 +85,7 @@ def configure_logging(settings, debug: bool = False):
 
 
 @cli
-def sender(config: Path, forever: bool = True, debug: bool = False):
+def sender(config: Path, once: bool = False, debug: bool = False):
     settings = read_configuration(config)
     logger = configure_logging(settings, debug=debug)
     logger.info("Start Mail Sender")
@@ -97,6 +103,7 @@ def sender(config: Path, forever: bool = True, debug: bool = False):
             interval=options.get("interval", 5.0),
             max_age=options.get("max_age", MAX_AGE),
             failed_folder=options.get("failed_folder", FAILED_FOLDER),
+            forever=not once,
         )
 
     for name, worker in workers.items():
@@ -107,12 +114,12 @@ def sender(config: Path, forever: bool = True, debug: bool = False):
 
 
 @cli
-def testmail(config: Path, boxname: str):
+def testmail(config: Path, boxname: str, recipient: str):
     settings = read_configuration(config)
     mailbox = Maildir(settings.box[boxname].path)
     msg = create_message(
         "test@test.org",
-        ["trollfot@gmail.com"],
+        [recipient],
         "This is a subject",
         "This is my email"
     )

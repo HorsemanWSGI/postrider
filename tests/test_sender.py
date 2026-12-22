@@ -1,7 +1,9 @@
+from mailbox import Maildir
 from unittest.mock import patch
 
 import pytest
 
+import postrider
 from postrider import configure_logging, read_configuration, sender
 from postrider.queue import FAILED_FOLDER, MAX_AGE
 
@@ -18,25 +20,45 @@ path = "{path}"
 """
 
 
+def write_config(tmp_path, options=""):
+    config = tmp_path / "post.toml"
+    config.write_text(
+        CONFIG.format(path=tmp_path / "box", options=options))
+    return config
+
+
 @pytest.mark.parametrize("options, expected", [
     ("", {
         "interval": 5.0,
         "max_age": MAX_AGE,
         "failed_folder": FAILED_FOLDER,
+        "forever": True,
     }),
     ('interval = 0.1\nmax_age = 60\nfailed_folder = "rejected"', {
         "interval": 0.1,
         "max_age": 60,
         "failed_folder": "rejected",
+        "forever": True,
     }),
 ])
 def test_worker_options(tmp_path, options, expected):
-    config = tmp_path / "post.toml"
-    config.write_text(
-        CONFIG.format(path=tmp_path / "box", options=options))
+    config = write_config(tmp_path, options)
     with patch("postrider.ProcessorThread") as thread:
         sender(config)
     assert thread.call_args.kwargs == expected
+
+
+def test_sender_once(tmp_path):
+    config = write_config(tmp_path)
+    with patch("postrider.ProcessorThread") as thread:
+        sender(config, once=True)
+    assert thread.call_args.kwargs["forever"] is False
+
+
+def test_testmail(tmp_path):
+    postrider.testmail(write_config(tmp_path), "mine", "you@example.com")
+    [message] = Maildir(tmp_path / "box")
+    assert message["To"] == "you@example.com"
 
 
 @pytest.mark.parametrize("content, debug, expected", [

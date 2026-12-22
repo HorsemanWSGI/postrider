@@ -1,4 +1,5 @@
 import io
+from datetime import datetime, timezone
 
 import pytest
 
@@ -69,3 +70,18 @@ def test_header_injection_is_refused():
         create_message(
             "me@example.com", ["a@example.com"],
             "Hi\nBcc: evil@example.com", "Hello!")
+
+
+def test_date_and_message_id():
+    before = datetime.now(timezone.utc).replace(microsecond=0)
+    first, second = message(), message()
+    assert before <= first["Date"].datetime <= datetime.now(timezone.utc)
+    assert first["Message-ID"].endswith("@example.com>")
+    assert first["Message-ID"] != second["Message-ID"]
+
+
+@pytest.mark.parametrize("origin", ["me@été.example", "me", ""])
+def test_message_id_without_usable_domain(origin):
+    msg = create_message(origin, ["a@example.com"], "Hi", "Hello!")
+    assert not msg["Message-ID"].endswith("@>")
+    assert msg.as_bytes().isascii()

@@ -43,6 +43,7 @@ def test_defaults():
         password=None,
         debug=False,
         verify_tls=True,
+        timeout=600,
     )
 
 

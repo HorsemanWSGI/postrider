@@ -1,4 +1,7 @@
+import smtplib
+import socket
 import ssl
+from unittest.mock import patch
 
 import pytest
 
@@ -57,3 +60,21 @@ def test_connection_is_closed_when_tls_fails(server):
     with pytest.raises(ssl.SSLCertVerificationError):
         connect()
     server.close.assert_called_once()
+
+
+@pytest.mark.parametrize("options, expected", [
+    ({}, 600),
+    ({"timeout": 30}, 30),
+])
+def test_timeout(options, expected):
+    with patch("smtplib.SMTP", autospec=True) as cls:
+        cls.return_value.ehlo.return_value = (250, b"OK")
+        connect(**options)
+    assert cls.call_args.kwargs["timeout"] == expected
+
+
+def test_silent_server_does_not_block():
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        port = silent.getsockname()[1]
+        with pytest.raises(smtplib.SMTPServerDisconnected):
+            connect(host="127.0.0.1", port=port, timeout=0.1)

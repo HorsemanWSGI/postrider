@@ -16,7 +16,7 @@ def add(box, *recipients):
 
 def process(box, **options):
     courrier = Courrier(SMTPConfiguration.factory())
-    ProcessorThread(courrier, box, 0, **options).run(forever=False)
+    ProcessorThread(courrier, box, 0, forever=False, **options).run()
 
 
 def recipients(box):
@@ -144,3 +144,15 @@ def test_lock_is_released_after_a_failure(box, server):
     server.ehlo.return_value = (250, b"OK")
     process(box)
     assert len(box) == 0
+
+
+@pytest.mark.parametrize("forever", [True, False])
+def test_forever(box, server, forever):
+    courrier = Courrier(SMTPConfiguration.factory())
+    worker = ProcessorThread(courrier, box, 0.01, forever=forever)
+    worker.start()
+    worker.join(0.2)
+    assert worker.is_alive() is forever
+    worker.stop()
+    worker.join(5)
+    assert not worker.is_alive()

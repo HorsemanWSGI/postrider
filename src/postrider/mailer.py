@@ -15,6 +15,9 @@ class SMTPConfiguration(t.NamedTuple):
     password: str | None = None
     debug: bool = False
     verify_tls: bool = True
+    # RFC 5321: a server may need 10 minutes to accept a message. Giving up
+    # earlier could send it twice.
+    timeout: float = 600
 
     @classmethod
     def factory(cls, **options):
@@ -69,7 +72,11 @@ class Courrier:
             server.login(self.config.user, self.config.password)
 
     def connect(self):
-        server = smtplib.SMTP(self.config.host, str(self.config.port))
+        server = smtplib.SMTP(
+            self.config.host,
+            str(self.config.port),
+            timeout=self.config.timeout,
+        )
         try:
             self.prepare(server)
         except Exception:
