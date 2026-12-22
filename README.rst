@@ -3,20 +3,96 @@ postrider
 
 Mailbox-based e-mail delivery/queuing system.
 
+Applications drop their messages in a Maildir. A worker sends them through an
+SMTP server, and retries or sets aside the messages that are refused.
 
-Running fake server
--------------------
-
-  $ sudo python -m smtpd -n -c DebuggingServer localhost:25
+postrider needs Python 3.11 or later, on a POSIX system.
 
 
-Starting the worker
--------------------
+Quick start
+-----------
 
+Run a fake SMTP server, that prints the messages it receives::
+
+  $ pip install aiosmtpd
+  $ python -m aiosmtpd -n -l localhost:2525
+
+Start the worker, with the example configuration::
+
+  $ export POSTRIDER_SMTP__PORT=2525
   $ postrider sender post.toml
 
+Add a test message to the box named ``mine``::
 
-Adding a test mail
-------------------
+  $ postrider testmail post.toml mine
 
-  $ postrider testmail post.toml BOXNAME
+
+Configuration
+-------------
+
+Each ``box`` needs a ``worker`` of the same name, even if it is empty::
+
+  [logging]
+  level = "INFO"
+
+  [smtp]
+  host = "smtp.example.com"
+  port = 25
+  user = "me"
+  verify_tls = true
+
+  [box.mine]
+  path = "/var/spool/postrider/mine"
+
+  [worker.mine]
+  interval = 5.0
+  max_age = 432000
+  failed_folder = "failed"
+
+``verify_tls``
+  Set it to ``false`` to accept a self-signed certificate.
+
+``interval``
+  Seconds between two deliveries.
+
+``max_age``
+  Seconds during which a temporarily refused message is retried.
+
+``failed_folder``
+  Maildir folder that receives the undelivered messages. Their
+  ``X-Postrider-Error`` header gives the reason.
+
+The connection is encrypted when the server supports STARTTLS. The user and the
+password are never sent over an unencrypted connection.
+
+
+Environment variables
+---------------------
+
+Any option can be set by an environment variable, which keeps the password out
+of the configuration file::
+
+  $ export POSTRIDER_SMTP__PASSWORD=secret
+
+Values that look like numbers are converted. Quote them to keep them as text::
+
+  $ export POSTRIDER_SMTP__PASSWORD="'123456'"
+
+
+Using postrider from Python
+---------------------------
+
+::
+
+  from mailbox import Maildir
+  from postrider import create_message
+
+  message = create_message(
+      "me@example.com",
+      ["you@example.com"],
+      "Subject",
+      "Text of the message",
+      html="<p>Text of the message</p>",
+      files={"report.pdf": "/path/to/report.pdf"},
+  )
+  Maildir("/var/spool/postrider/mine").add(message)

@@ -1,6 +1,58 @@
 CHANGES
 =======
 
+0.4 (unreleased)
+----------------
+
+  * Python 3.11 or later is now required.
+
+  * A refused message no longer blocks the mailbox. It is retried if the
+    refusal is temporary, for up to `max_age` seconds, or moved to the
+    `failed_folder` folder with the reason in its `X-Postrider-Error` header.
+
+  * A message refused for only some of its recipients is no longer lost: a copy
+    is kept in the `failed_folder` folder.
+
+  * Added `LockableMaildir`: several workers can no longer send the same message
+    twice.
+
+  * The certificate of the SMTP server is now verified. Set `verify_tls` to
+    false to accept a self-signed certificate.
+
+  * The SMTP credentials are no longer sent over an unencrypted connection.
+
+  * `create_message` now returns an `EmailMessage`. Attachments are no longer
+    declared as alternatives to the text, and line breaks in the headers are
+    refused.
+
+  * SMTP options set by upper case environment variables are no longer ignored
+    when they are missing from the configuration file.
+
+  * Unknown SMTP options are reported in the logs.
+
+  * The `logging` section of the configuration is now optional.
+
+
+0.3 (2026-10-16)
+----------------
+
+  * Added `SMTPConfiguration.factory`, which ignores unknown options.
+
+
+0.2.1 (2026-10-15)
+------------------
+
+  * Added `read_configuration`. Options can be set by environment variables with
+    the `POSTRIDER_` prefix.
+
+
+0.2 (2026-05-20)
+----------------
+
+  * The worker no longer stops when a delivery fails: it logs the error and
+    retries.
+
+
 0.1 (2026-02-23)
 ----------------
 

@@ -63,7 +63,10 @@ def create_message(
 
 
 def configure_logging(settings, debug: bool = False):
-    log_level = logging.DEBUG if debug else settings.logging.level
+    if debug:
+        log_level = "DEBUG"
+    else:
+        log_level = settings.get("logging", {}).get("level", "INFO")
     stream_handler = logging.StreamHandler(stream=sys.stdout)
     stream_handler.setLevel(log_level)
     logging.basicConfig(

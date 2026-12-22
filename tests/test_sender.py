@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import pytest
 
-from postrider import sender
+from postrider import configure_logging, read_configuration, sender
 from postrider.queue import FAILED_FOLDER, MAX_AGE
 
 
@@ -35,5 +35,26 @@ def test_worker_options(tmp_path, options, expected):
     config.write_text(
         CONFIG.format(path=tmp_path / "box", options=options))
     with patch("postrider.ProcessorThread") as thread:
-        sender(config, debug=True)
+        sender(config)
     assert thread.call_args.kwargs == expected
+
+
+@pytest.mark.parametrize("content, debug, expected", [
+    ("", False, "INFO"),
+    ("[logging]", False, "INFO"),
+    ('[logging]\nlevel = "WARNING"', False, "WARNING"),
+    ('[logging]\nlevel = "WARNING"', True, "DEBUG"),
+])
+def test_logging_level(tmp_path, content, debug, expected):
+    config = tmp_path / "post.toml"
+    config.write_text(content)
+    with patch("logging.basicConfig") as basic_config:
+        configure_logging(read_configuration(config), debug=debug)
+    assert basic_config.call_args.kwargs["level"] == expected
+
+
+def test_logging_level_from_envvar(tmp_path, monkeypatch):
+    monkeypatch.setenv("POSTRIDER_LOGGING__LEVEL", "ERROR")
+    with patch("logging.basicConfig") as basic_config:
+        configure_logging(read_configuration(tmp_path / "none.toml"))
+    assert basic_config.call_args.kwargs["level"] == "ERROR"
