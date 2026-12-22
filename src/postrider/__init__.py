@@ -1,6 +1,8 @@
 import logging
+import signal
 import sys
 from collections.abc import Iterable, Mapping
+from contextlib import contextmanager
 from email import policy
 from email.message import EmailMessage
 from email.utils import localtime, make_msgid
@@ -85,6 +87,27 @@ def configure_logging(settings, debug: bool = False):
     return logger
 
 
+@contextmanager
+def stop_on_signal(workers: Iterable[ProcessorThread]):
+    """Let the workers finish their current message before stopping."""
+
+    def stop(signum, frame):
+        # A second signal stops the program at once.
+        signal.signal(signum, signal.SIG_DFL)
+        for worker in workers:
+            worker.stop()
+
+    handlers = {
+        signum: signal.signal(signum, stop)
+        for signum in (signal.SIGINT, signal.SIGTERM)
+    }
+    try:
+        yield
+    finally:
+        for signum, handler in handlers.items():
+            signal.signal(signum, handler)
+
+
 @cli
 def sender(config: Path, once: bool = False, debug: bool = False):
     settings = read_configuration(config)
@@ -107,11 +130,15 @@ def sender(config: Path, once: bool = False, debug: bool = False):
             forever=not once,
         )
 
-    for worker in workers.values():
-        worker.start()
+    with stop_on_signal(workers.values()):
+        for worker in workers.values():
+            worker.start()
 
-    for worker in workers.values():
-        worker.join()
+        for worker in workers.values():
+            worker.join()
+
+    if once and any(worker.failed for worker in workers.values()):
+        sys.exit(1)
 
 
 @cli

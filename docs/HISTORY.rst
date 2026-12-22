@@ -40,6 +40,13 @@ CHANGES
     method. The `--forever` option of `postrider sender`, which had no effect,
     is replaced by `--once`.
 
+  * `postrider sender` finishes its current message before stopping, so that it
+    is not sent again at the next start.
+
+  * An unreadable file no longer blocks the mailbox.
+
+  * The worker no longer connects to the server when the mailbox is empty.
+
   * `postrider testmail` now takes the recipient as an argument.
 
   * `create_message` now sets the `Date` and `Message-ID` headers.

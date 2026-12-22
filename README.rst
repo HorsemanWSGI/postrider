@@ -30,6 +30,12 @@ To process each box once and exit, for example from cron::
 
   $ postrider sender post.toml --once
 
+The exit code is 1 if a box could not be processed, for example because the
+server is unreachable.
+
+To stop the worker, press Ctrl-C or send it a SIGTERM: it first finishes the
+message it is sending. A second signal stops it at once.
+
 
 Configuration
 -------------

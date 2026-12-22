@@ -1,5 +1,7 @@
 import smtplib
+import threading
 import time
+from unittest.mock import patch
 
 import pytest
 
@@ -178,3 +180,57 @@ def test_forever(box, server, forever):
     worker.stop()
     worker.join(5)
     assert not worker.is_alive()
+
+
+def test_stop_finishes_the_current_message(box, server):
+    add(box, "a@example.com")
+    add(box, "b@example.com")
+    worker = ProcessorThread(Courrier(SMTPConfiguration.factory()), box, 60)
+    send = server.send_message.side_effect
+
+    def stop_while_sending(msg):
+        worker.stop()
+        return send(msg)
+
+    server.send_message.side_effect = stop_while_sending
+    worker.start()
+    worker.join(5)
+    assert not worker.is_alive()
+    assert len(server.sent) == 1
+    assert len(box) == 1
+
+
+def test_stop_does_not_wait_for_the_interval(box, server):
+    worker = ProcessorThread(Courrier(SMTPConfiguration.factory()), box, 60)
+    processed = threading.Event()
+    with patch.object(worker, "salvo", side_effect=processed.set):
+        worker.start()
+        assert processed.wait(5)
+        worker.stop()
+        worker.join(5)
+    assert not worker.is_alive()
+
+
+def test_empty_box_does_not_connect(box, server):
+    process(box)
+    server.ehlo.assert_not_called()
+
+
+def test_unreadable_file_does_not_block_the_box(tmp_path, box, server, caplog):
+    for name in ("a", "b", "c"):
+        add(box, f"{name}@example.com")
+    (tmp_path / "box" / "new" / "0broken").symlink_to(tmp_path / "missing")
+    process(box)
+    assert len(server.sent) == 3
+    assert "0broken" in caplog.text
+
+
+@pytest.mark.parametrize("code, failed", [(250, False), (500, True)])
+def test_failed_is_set_when_the_box_is_not_processed(
+        box, server, code, failed):
+    add(box, "a@example.com")
+    server.ehlo.return_value = (code, b"")
+    worker = ProcessorThread(
+        Courrier(SMTPConfiguration.factory()), box, 0, forever=False)
+    worker.run()
+    assert worker.failed is failed

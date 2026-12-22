@@ -22,8 +22,6 @@ class ProcessorThread(threading.Thread):
     if several workers can process it.
     """
 
-    _running: bool = False
-
     def __init__(self, mailer: Courrier, mailbox: Maildir, interval: float,
                  max_age: float = MAX_AGE,
                  failed_folder: str = FAILED_FOLDER,
@@ -35,11 +33,13 @@ class ProcessorThread(threading.Thread):
         self.max_age = max_age
         self.failed_folder = failed_folder
         self.forever = forever
+        self.failed = False
+        self.stopping = threading.Event()
         self.daemon = True
 
     def stop(self):
-        if self._running:
-            self._running = False
+        """Stop the thread, once the current message is processed."""
+        self.stopping.set()
 
     @staticmethod
     def reply_codes(error: Exception) -> list[int]:
@@ -102,29 +102,36 @@ class ProcessorThread(threading.Thread):
             logger.debug('Mailbox in use by another worker.')
             return
         try:
+            keys = self.mailbox.keys()
+            if not keys:
+                return
             with self.mailer.sender() as sender:
-                for key, msg in self.mailbox.iteritems():
-                    if not self._running:
+                for key in keys:
+                    if self.stopping.is_set():
                         logger.warning('Processor was stopped.')
-                        raise StopIteration('Thread has stopped running')
+                        return
+                    try:
+                        msg = self.mailbox[key]
+                    except KeyError:
+                        continue  # removed in the meantime
+                    except OSError as error:
+                        logger.error(f'Cannot read {key}: {error}')
+                        continue
                     self.process(sender, key, msg)
         finally:
             self.mailbox.unlock()
 
     def run(self):
-        self._running = True
-        while self._running:
+        while not self.stopping.is_set():
             try:
                 self.salvo()
-            except StopIteration:
-                self._running = False
-                break
+                self.failed = False
             except Exception:
+                self.failed = True
                 logger.exception(
                     'salvo failed; will retry in %.1fs', self.interval
                 )
             if not self.forever:
-                self._running = False
                 break
             logger.debug(f'Sleeping for {self.interval}.')
-            time.sleep(self.interval)
+            self.stopping.wait(self.interval)
