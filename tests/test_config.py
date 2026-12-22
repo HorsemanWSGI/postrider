@@ -24,3 +24,30 @@ def test_settings_envvar():
     finally:
         os.environ.clear()
         os.environ.update(_environ)
+
+
+def test_envvar_missing_from_the_file(monkeypatch):
+    monkeypatch.setenv('POSTRIDER_SMTP__PASSWORD', 'secret')
+    monkeypatch.setenv('POSTRIDER_SMTP__VERIFY_TLS', 'false')
+    settings = read_configuration(HERE / 'conf.toml')
+    config = SMTPConfiguration.factory(**settings.smtp)
+    assert config.password == 'secret'
+    assert config.verify_tls is False
+
+
+def test_defaults():
+    assert SMTPConfiguration.factory() == SMTPConfiguration(
+        port=25,
+        host='localhost',
+        user=None,
+        password=None,
+        debug=False,
+        verify_tls=True,
+    )
+
+
+def test_unknown_options_are_reported(caplog):
+    config = SMTPConfiguration.factory(host='smtp.test', passwrod='secret')
+    assert config.host == 'smtp.test'
+    assert 'passwrod' in caplog.text
+    assert 'secret' not in caplog.text

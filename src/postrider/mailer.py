@@ -1,30 +1,37 @@
-import typing as t
+import logging
 import smtplib
+import ssl
+import typing as t
 from contextlib import contextmanager
 
 
+logger = logging.getLogger(__name__)
+
+
 class SMTPConfiguration(t.NamedTuple):
-    port: int
-    host: str
-    user: str | None
-    password: str | None
-    debug: bool
+    port: int = 25
+    host: str = "localhost"
+    user: str | None = None
+    password: str | None = None
+    debug: bool = False
+    verify_tls: bool = True
 
     @classmethod
-    def factory(cls, *,
-                port: int = 25,
-                host: str = "localhost",
-                user: str | None = None,
-                password: str | None = None,
-                debug: bool = False,
-                **kwargs):
-        return cls(
-            port=port,
-            host=host,
-            user=user,
-            password=password,
-            debug=debug
-        )
+    def factory(cls, **options):
+        """Create a configuration, whatever the case of the options.
+
+        Dynaconf keeps the upper case of an environment variable when the
+        option is missing from the configuration file.
+        """
+        options = {name.lower(): value for name, value in options.items()}
+        unknown = sorted(options.keys() - set(cls._fields))
+        if unknown:
+            # Only the names: a value could be a mistyped password.
+            logger.warning(f'Unknown SMTP options: {", ".join(unknown)}.')
+        return cls(**{
+            name: value for name, value in options.items()
+            if name in cls._fields
+        })
 
 
 class Courrier:
@@ -32,8 +39,15 @@ class Courrier:
     def __init__(self, config: SMTPConfiguration):
         self.config = config
 
-    def connect(self):
-        server = smtplib.SMTP(self.config.host, str(self.config.port))
+    def tls_context(self) -> ssl.SSLContext:
+        context = ssl.create_default_context()
+        if not self.config.verify_tls:
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+        return context
+
+    def prepare(self, server: smtplib.SMTP):
+        """Greet the server, then encrypt and authenticate the session."""
         server.set_debuglevel(self.config.debug)
         code, response = server.ehlo()
         if code < 200 or code >= 300:
@@ -42,11 +56,25 @@ class Courrier:
                 f'(code={code}, response={response})'
             )
         # If we can encrypt this session, do it
-        if server.has_extn("STARTTLS"):
-            server.starttls()
+        encrypted = server.has_extn("STARTTLS")
+        if encrypted:
+            server.starttls(context=self.tls_context())
             server.ehlo()  # re-identify ourselves over TLS connection
         if self.config.user:
+            if not encrypted:
+                raise RuntimeError(
+                    'The SMTP server does not support STARTTLS: '
+                    'refusing to send the credentials in clear text'
+                )
             server.login(self.config.user, self.config.password)
+
+    def connect(self):
+        server = smtplib.SMTP(self.config.host, str(self.config.port))
+        try:
+            self.prepare(server)
+        except Exception:
+            server.close()
+            raise
         return server
 
     @contextmanager

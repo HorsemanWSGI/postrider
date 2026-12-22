@@ -1,43 +1,108 @@
-import time
 import logging
+import smtplib
 import threading
-from mailbox import Mailbox
+import time
+from mailbox import ExternalClashError, Maildir, MaildirMessage
 from .mailer import Courrier
 
 
 logger = logging.getLogger(__name__)
 
+# How long a temporarily refused message is retried, in seconds.
+MAX_AGE = 5 * 24 * 3600
+FAILED_FOLDER = "failed"
+ERROR_HEADER = "X-Postrider-Error"
+
 
 class ProcessorThread(threading.Thread):
+    """Send the messages of a mailbox.
+
+    Use a mailbox with a working `lock` method, such as `LockableMaildir`,
+    if several workers can process it.
+    """
 
     _running: bool = False
 
-    def __init__(self, mailer: Courrier, mailbox: Mailbox, interval: float):
+    def __init__(self, mailer: Courrier, mailbox: Maildir, interval: float,
+                 max_age: float = MAX_AGE,
+                 failed_folder: str = FAILED_FOLDER):
         super().__init__(name=__name__)
         self.mailer = mailer
         self.mailbox = mailbox
         self.interval = interval
+        self.max_age = max_age
+        self.failed_folder = failed_folder
         self.daemon = True
 
     def stop(self):
         if self._running:
             self._running = False
 
+    @staticmethod
+    def reply_codes(error: Exception) -> list[int]:
+        if isinstance(error, smtplib.SMTPRecipientsRefused):
+            return [code for code, _ in error.recipients.values()]
+        if isinstance(error, smtplib.SMTPResponseException):
+            return [error.smtp_code]
+        return []
+
+    def is_temporary(self, error: Exception) -> bool:
+        return any(400 <= code < 500 for code in self.reply_codes(error))
+
+    def is_session_error(self, error: Exception) -> bool:
+        """The connection is at fault, not the message."""
+        # SMTPException is itself an OSError.
+        if isinstance(error, smtplib.SMTPException):
+            # 530: the server wants authentication or encryption first.
+            return (isinstance(error, smtplib.SMTPServerDisconnected)
+                    or 530 in self.reply_codes(error))
+        return isinstance(error, OSError)
+
+    def set_aside(self, key: str, msg: MaildirMessage, reason):
+        """Move a message to the failed folder, with the reason."""
+        logger.error(f'{key} moved to "{self.failed_folder}": {reason}')
+        msg[ERROR_HEADER] = " ".join(str(reason).split())
+        # Copy first: a crash here must not lose the message.
+        self.mailbox.add_folder(self.failed_folder).add(msg)
+        self.mailbox.discard(key)
+
+    def process(self, sender, key: str, msg: MaildirMessage):
+        del msg[ERROR_HEADER]  # present if the message was put back
+        logger.info(f"Sending {key}: {msg['From']} => {msg['To']}.")
+        try:
+            refused = sender(msg)
+        except Exception as error:
+            if self.is_session_error(error):
+                raise
+            expired = time.time() - msg.get_date() > self.max_age
+            if self.is_temporary(error) and not expired:
+                logger.warning(f'{key} refused, will retry: {error}')
+            else:
+                self.set_aside(key, msg, repr(error))
+            return
+
+        if refused:
+            # The other recipients got it: retrying would send it twice.
+            self.set_aside(key, msg, f'Refused recipients: {refused}')
+        else:
+            logger.debug(f'Discarding {key}.')
+            self.mailbox.discard(key)
+
     def salvo(self):
-        self.mailbox.lock()
+        try:
+            self.mailbox.lock()
+        except ExternalClashError:
+            logger.debug('Mailbox in use by another worker.')
+            return
         try:
             with self.mailer.sender() as sender:
                 for key, msg in self.mailbox.iteritems():
                     if not self._running:
                         logger.warning('Processor was stopped.')
                         raise StopIteration('Thread has stopped running')
-                    logger.info(
-                        f"Sending {key}: {msg['From']} => {msg['To']}.")
-                    sender(msg)
-                    logger.debug(f'Discarding {key}.')
-                    self.mailbox.discard(key)
+                    self.process(sender, key, msg)
         finally:
-            self.mailbox.close()
+            self.mailbox.unlock()
 
     def run(self, forever: bool = True):
         self._running = True

@@ -1,15 +1,15 @@
 import sys
 import logging
-from typing import Mapping
+from collections.abc import Iterable, Mapping
+from email import policy
+from email.message import EmailMessage
 from io import IOBase
 from mailbox import Maildir
 from pathlib import Path
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
-from email.mime.application import MIMEApplication
 from minicli import cli, run
+from .maildir import LockableMaildir
 from .mailer import SMTPConfiguration, Courrier
-from .queue import ProcessorThread
+from .queue import FAILED_FOLDER, MAX_AGE, ProcessorThread
 
 
 
@@ -25,39 +25,39 @@ def read_configuration(*config_files: str) -> Mapping:
 
 def create_message(
     origin: str,
-    targets: str,
+    targets: str | Iterable[str],
     subject: str,
     text: str,
-    html: str = None,
-    files: list[Path | str | IOBase] = None,
-):
-    msg = MIMEMultipart("alternative")
-    msg["From"] = origin
-    msg["To"] = ",".join(targets)
-    msg["Subject"] = subject
-    msg.set_charset("utf-8")
+    html: str | None = None,
+    files: Mapping[str, Path | str | IOBase] | None = None,
+) -> EmailMessage:
+    """Create a message.
 
-    part1 = MIMEText(text, "plain")
-    part1.set_charset("utf-8")
-    msg.attach(part1)
+    `files` maps the name of each attachment to its path or to an open
+    binary file.
+    """
+    if isinstance(targets, str):
+        targets = [targets]
+
+    # 7bit: encode the contents, as not every server accepts raw UTF-8.
+    msg = EmailMessage(policy=policy.default.clone(cte_type="7bit"))
+    msg["From"] = origin
+    msg["To"] = ", ".join(targets)
+    msg["Subject"] = subject
+    msg.set_content(text)
 
     if html is not None:
-        part2 = MIMEText(html, "html")
-        part2.set_charset("utf-8")
-        msg.attach(part2)
+        msg.add_alternative(html, subtype="html")
 
     if files:
         for name, f in files.items():
-            if isinstance(f, str):
-                with open(f, "rb") as fd:
-                    part = MIMEApplication(fd.read(), Name=name)
-            elif isinstance(f, Path):
-                with f.open("rb") as fd:
-                    part = MIMEApplication(fd.read(), Name=name)
-            elif isinstance(f, IOBase):
-                part = MIMEApplication(f.read(), Name=name)
-            part["Content-Disposition"] = f'attachment; filename="{name}"'
-            msg.attach(part)
+            data = f.read() if hasattr(f, "read") else Path(f).read_bytes()
+            msg.add_attachment(
+                data,
+                maintype="application",
+                subtype="octet-stream",
+                filename=name,
+            )
 
     return msg
 
@@ -86,9 +86,15 @@ def sender(config: Path, forever: bool = True, debug: bool = False):
     for name, conf in settings.box.items():
         path = Path(conf.path).resolve()
         assert path not in workers
-        mailbox = Maildir(path)
-        interval = settings.worker[name].get("interval", 5.0)
-        workers[path] = ProcessorThread(mailer, mailbox, interval)
+        mailbox = LockableMaildir(path)
+        options = settings.worker[name]
+        workers[path] = ProcessorThread(
+            mailer,
+            mailbox,
+            interval=options.get("interval", 5.0),
+            max_age=options.get("max_age", MAX_AGE),
+            failed_folder=options.get("failed_folder", FAILED_FOLDER),
+        )
 
     for name, worker in workers.items():
         worker.start()

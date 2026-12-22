@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "postrider"
-version = "0.3"
+version = "0.4"
 license = {text = "MIT"}
 authors = [{name = "Souheil Chelfouh", email = "trollfot@gmail.com"}]
 maintainers = [{name = "Souheil Chelfouh", email = "trollfot@gmail.com"}]
@@ -17,7 +17,7 @@ classifiers = [
 ]
 description = "Mailbox management for batched or delayed email delivery"
 readme = {file = "README.rst", content-type = "text/x-rst"}
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = ["dynaconf", "minicli"]
 
 [project.urls]
