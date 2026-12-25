@@ -16,7 +16,7 @@ classifiers = [
   "Topic :: Communications :: Email"
 ]
 description = "Mailbox management for batched or delayed email delivery"
-readme = {file = "README.rst", content-type = "text/x-rst"}
+readme = {file = "README.md", content-type = "text/markdown"}
 requires-python = ">=3.11"
 dependencies = ["dynaconf", "minicli"]
 

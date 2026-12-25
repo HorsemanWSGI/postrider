@@ -1,4 +1,4 @@
 include post.toml
 recursive-include src *.py *.txt
-recursive-include docs *.txt *.rst
+recursive-include docs *.md *.txt
 recursive-include tests *.py *.toml
