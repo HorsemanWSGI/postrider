@@ -1,6 +1,17 @@
 CHANGES
 =======
 
+0.5 (unreleased)
+----------------
+
+  * Added the `implicit_tls` SMTP option, for the servers that expect an
+    encrypted connection from the start, usually on port 465.
+
+  * The retries of a temporarily refused message are now spaced out: after 1
+    minute, then 2, 4 and so on, up to 1 hour. This is configurable with the
+    `retry_delay` and `max_retry_delay` worker options.
+
+
 0.4 (2026-12-22)
 ----------------
 

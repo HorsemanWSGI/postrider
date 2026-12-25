@@ -8,7 +8,7 @@ import pytest
 from postrider import create_message
 from postrider.maildir import LockableMaildir
 from postrider.mailer import Courrier, SMTPConfiguration
-from postrider.queue import MAX_AGE, ProcessorThread
+from postrider.queue import MAX_AGE, RETRY_DELAY, ProcessorThread
 
 
 def add(box, *recipients):
@@ -87,6 +87,65 @@ def test_temporary_refusal_is_retried_without_blocking(box, server):
     process(box)
     assert "busy@example.com" in server.sent
     assert len(box) == 0
+
+
+@pytest.fixture
+def clock():
+    with patch("postrider.queue.time.monotonic", return_value=1000.0) as clock:
+        yield clock
+
+
+def attempts(worker, server, clock, seconds):
+    """Run the worker every second, and list when it tried to send."""
+    start = clock.return_value
+    found = []
+    for second in range(seconds + 1):
+        clock.return_value = start + second
+        calls = server.send_message.call_count
+        worker.run()
+        if server.send_message.call_count > calls:
+            found.append(second)
+    return found
+
+
+def test_retries_are_spaced_out(box, server, clock):
+    add(box, "busy@example.com")
+    server.replies["busy@example.com"] = refused(451, "busy@example.com")
+    worker = ProcessorThread(
+        Courrier(SMTPConfiguration.factory()), box, 0, forever=False,
+        retry_delay=10, max_retry_delay=40)
+    assert attempts(worker, server, clock, 160) == [0, 10, 30, 70, 110, 150]
+    # No useless connection between two attempts.
+    assert server.ehlo.call_count == 2 * 6  # before and after STARTTLS
+
+
+def test_waiting_message_does_not_delay_the_others(box, server, clock):
+    add(box, "busy@example.com")
+    server.replies["busy@example.com"] = refused(451, "busy@example.com")
+    worker = ProcessorThread(
+        Courrier(SMTPConfiguration.factory()), box, 0, forever=False)
+    worker.run()
+    server.replies.clear()
+    add(box, "a@example.com")
+    worker.run()
+    assert server.sent == ["a@example.com"]
+    clock.return_value += RETRY_DELAY
+    worker.run()
+    assert server.sent == ["a@example.com", "busy@example.com"]
+    worker.run()
+    assert worker.retries == {}
+
+
+def test_message_removed_by_hand_is_forgotten(box, server, clock):
+    key = add(box, "busy@example.com")
+    server.replies["busy@example.com"] = refused(451, "busy@example.com")
+    worker = ProcessorThread(
+        Courrier(SMTPConfiguration.factory()), box, 0, forever=False)
+    worker.run()
+    assert list(worker.retries) == [key]
+    box.remove(key)
+    worker.run()
+    assert worker.retries == {}
 
 
 def test_temporary_refusal_ends_after_max_age(box, server):

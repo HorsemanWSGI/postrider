@@ -14,7 +14,13 @@ from minicli import cli, run
 
 from .maildir import LockableMaildir
 from .mailer import Courrier, SMTPConfiguration
-from .queue import FAILED_FOLDER, MAX_AGE, ProcessorThread
+from .queue import (
+    FAILED_FOLDER,
+    MAX_AGE,
+    MAX_RETRY_DELAY,
+    RETRY_DELAY,
+    ProcessorThread,
+)
 
 
 def read_configuration(*config_files: str) -> Mapping:
@@ -159,6 +165,8 @@ def sender(config: Path, once: bool = False, debug: bool = False):
             mailbox,
             interval=options.get("interval", 5.0),
             max_age=options.get("max_age", MAX_AGE),
+            retry_delay=options.get("retry_delay", RETRY_DELAY),
+            max_retry_delay=options.get("max_retry_delay", MAX_RETRY_DELAY),
             failed_folder=options.get("failed_folder", FAILED_FOLDER),
             forever=not once,
             name=name,

@@ -49,6 +49,7 @@ Each ``box`` needs a ``worker`` of the same name, even if it is empty::
   host = "smtp.example.com"
   port = 25
   user = "me"
+  implicit_tls = false
   verify_tls = true
   timeout = 600
 
@@ -58,7 +59,13 @@ Each ``box`` needs a ``worker`` of the same name, even if it is empty::
   [worker.mine]
   interval = 5.0
   max_age = 432000
+  retry_delay = 60
+  max_retry_delay = 3600
   failed_folder = "failed"
+
+``implicit_tls``
+  Set it to ``true`` if the server expects an encrypted connection from the
+  start, usually on port 465. Leave it to ``false`` on ports 25 and 587.
 
 ``verify_tls``
   Set it to ``false`` to accept a self-signed certificate.
@@ -73,6 +80,12 @@ Each ``box`` needs a ``worker`` of the same name, even if it is empty::
 ``max_age``
   Seconds during which a temporarily refused message is retried.
 
+``retry_delay``, ``max_retry_delay``
+  Seconds before a temporarily refused message is retried. The delay starts at
+  ``retry_delay`` and doubles after each refusal, up to ``max_retry_delay``.
+  The delays are not kept when the worker stops: after a restart, or with
+  ``--once``, every message is tried at once.
+
 ``failed_folder``
   Maildir folder that receives the undelivered messages. Their
   ``X-Postrider-Error`` header gives the reason. To send them again, move them
@@ -83,8 +96,9 @@ Each ``box`` needs a ``worker`` of the same name, even if it is empty::
 
   If only some recipients were refused, all of them get the message again.
 
-The connection is encrypted when the server supports STARTTLS. The user and the
-password are never sent over an unencrypted connection.
+The connection is encrypted with ``implicit_tls``, or when the server supports
+STARTTLS. The user and the password are never sent over an unencrypted
+connection.
 
 
 Environment variables

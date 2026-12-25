@@ -4,6 +4,8 @@ level = "INFO"
 [smtp]
 host = "127.0.0.1"
 port = "25"
+# Set to true if the server expects TLS from the start (port 465).
+# implicit_tls = false
 # Set to false to accept a self-signed certificate.
 # verify_tls = true
 # Seconds to wait for an answer of the server.
@@ -16,5 +18,8 @@ path = "/tmp/mybox"
 interval = 0.1
 # Seconds during which a temporarily refused message is retried.
 # max_age = 432000
+# Seconds before the first retry. The delay doubles after each refusal.
+# retry_delay = 60
+# max_retry_delay = 3600
 # Maildir folder receiving the messages that could not be delivered.
 # failed_folder = "failed"

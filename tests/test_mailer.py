@@ -103,3 +103,23 @@ def test_error_is_not_hidden_by_quit(server):
     with pytest.raises(ZeroDivisionError):
         with Courrier(SMTPConfiguration.factory()).sender():
             raise ZeroDivisionError
+
+
+@pytest.mark.parametrize("verify_tls, verify_mode", [
+    (True, ssl.CERT_REQUIRED),
+    (False, ssl.CERT_NONE),
+])
+def test_implicit_tls(server, verify_tls, verify_mode):
+    with patch("smtplib.SMTP_SSL", autospec=True) as cls:
+        tls_server = cls.return_value
+        tls_server.ehlo.return_value = (250, b"OK")
+        assert connect(
+            port=465, implicit_tls=True, verify_tls=verify_tls, timeout=30,
+            user="me", password="secret",
+        ) is tls_server
+    assert cls.call_args.args == ("localhost", "465")
+    assert cls.call_args.kwargs["timeout"] == 30
+    assert cls.call_args.kwargs["context"].verify_mode == verify_mode
+    tls_server.starttls.assert_not_called()
+    tls_server.login.assert_called_once_with("me", "secret")
+    server.ehlo.assert_not_called()  # no unencrypted connection

@@ -8,7 +8,12 @@ import pytest
 
 import postrider
 from postrider import configure_logging, read_configuration, sender
-from postrider.queue import FAILED_FOLDER, MAX_AGE
+from postrider.queue import (
+    FAILED_FOLDER,
+    MAX_AGE,
+    MAX_RETRY_DELAY,
+    RETRY_DELAY,
+)
 
 
 CONFIG = """
@@ -35,13 +40,18 @@ def write_config(tmp_path, options=""):
         "name": "mine",
         "interval": 5.0,
         "max_age": MAX_AGE,
+        "retry_delay": RETRY_DELAY,
+        "max_retry_delay": MAX_RETRY_DELAY,
         "failed_folder": FAILED_FOLDER,
         "forever": True,
     }),
-    ('interval = 0.1\nmax_age = 60\nfailed_folder = "rejected"', {
+    ('interval = 0.1\nmax_age = 60\nfailed_folder = "rejected"\n'
+     "retry_delay = 1\nmax_retry_delay = 10", {
         "name": "mine",
         "interval": 0.1,
         "max_age": 60,
+        "retry_delay": 1,
+        "max_retry_delay": 10,
         "failed_folder": "rejected",
         "forever": True,
     }),

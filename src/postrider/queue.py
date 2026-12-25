@@ -11,6 +11,9 @@ logger = logging.getLogger(__name__)
 
 # How long a temporarily refused message is retried, in seconds.
 MAX_AGE = 5 * 24 * 3600
+# Seconds before the first retry. The delay then doubles, up to a maximum.
+RETRY_DELAY = 60
+MAX_RETRY_DELAY = 3600
 FAILED_FOLDER = "failed"
 ERROR_HEADER = "X-Postrider-Error"
 
@@ -26,7 +29,9 @@ class ProcessorThread(threading.Thread):
                  max_age: float = MAX_AGE,
                  failed_folder: str = FAILED_FOLDER,
                  forever: bool = True,
-                 name: str = __name__):
+                 name: str = __name__,
+                 retry_delay: float = RETRY_DELAY,
+                 max_retry_delay: float = MAX_RETRY_DELAY):
         super().__init__(name=name)
         self.mailer = mailer
         self.mailbox = mailbox
@@ -34,6 +39,11 @@ class ProcessorThread(threading.Thread):
         self.max_age = max_age
         self.failed_folder = failed_folder
         self.forever = forever
+        self.retry_delay = retry_delay
+        self.max_retry_delay = max_retry_delay
+        # Refused messages: key => (time of the next attempt, last delay).
+        # Only kept in memory: a new worker tries every message at once.
+        self.retries: dict[str, tuple[float, float]] = {}
         self.failed = False
         self.stopping = threading.Event()
         self.daemon = True
@@ -62,6 +72,26 @@ class ProcessorThread(threading.Thread):
                     or 530 in self.reply_codes(error))
         return isinstance(error, OSError)
 
+    def postpone(self, key: str) -> float:
+        """Schedule the next attempt, and return the delay before it."""
+        if key in self.retries:
+            delay = self.retries[key][1] * 2
+        else:
+            delay = self.retry_delay
+        delay = min(delay, self.max_retry_delay)
+        self.retries[key] = (time.monotonic() + delay, delay)
+        return delay
+
+    def due_keys(self) -> list[str]:
+        """List the messages to send now."""
+        keys = self.mailbox.keys()
+        # Forget the messages that left the mailbox.
+        self.retries = {
+            key: self.retries[key] for key in keys if key in self.retries}
+        now = time.monotonic()
+        return [key for key in keys
+                if key not in self.retries or self.retries[key][0] <= now]
+
     def set_aside(self, key: str, msg: MaildirMessage, reason):
         """Move a message to the failed folder, with the reason."""
         logger.error(f'{key} moved to "{self.failed_folder}": {reason}')
@@ -84,7 +114,9 @@ class ProcessorThread(threading.Thread):
                 raise
             expired = time.time() - msg.get_date() > self.max_age
             if self.is_temporary(error) and not expired:
-                logger.warning(f'{key} refused, will retry: {error}')
+                delay = self.postpone(key)
+                logger.warning(
+                    f'{key} refused, will retry in {delay}s: {error}')
             else:
                 self.set_aside(key, msg, repr(error))
             return
@@ -103,7 +135,7 @@ class ProcessorThread(threading.Thread):
             logger.debug('Mailbox in use by another worker.')
             return
         try:
-            keys = self.mailbox.keys()
+            keys = self.due_keys()
             if not keys:
                 return
             with self.mailer.sender() as sender:

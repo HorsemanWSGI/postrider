@@ -24,7 +24,7 @@ dependencies = ["dynaconf", "minicli"]
 "Source Code" = "https://github.com/HorsemanWSGI/postrider"
 
 [project.optional-dependencies]
-test = ["pytest"]
+test = ["pytest", "pytest-cov"]
 lint = ["ruff ~= 0.17.0"]
 
 [project.scripts]
@@ -39,3 +39,11 @@ select = ["E", "W", "F", "I", "B"]
 
 [tool.ruff.lint.isort]
 lines-after-imports = 2
+
+[tool.coverage.run]
+source = ["postrider"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+fail_under = 95

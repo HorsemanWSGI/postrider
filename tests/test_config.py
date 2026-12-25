@@ -44,6 +44,7 @@ def test_defaults():
         debug=False,
         verify_tls=True,
         timeout=600,
+        implicit_tls=False,
     )
 
 

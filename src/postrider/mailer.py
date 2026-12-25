@@ -18,6 +18,7 @@ class SMTPConfiguration(t.NamedTuple):
     # RFC 5321: a server may need 10 minutes to accept a message. Giving up
     # earlier could send it twice.
     timeout: float = 600
+    implicit_tls: bool = False
 
     @classmethod
     def factory(cls, **options):
@@ -56,8 +57,9 @@ class Courrier:
         if code < 200 or code >= 300:
             raise smtplib.SMTPHeloError(code, response)
         # If we can encrypt this session, do it
-        encrypted = server.has_extn("STARTTLS")
-        if encrypted:
+        encrypted = self.config.implicit_tls
+        if not encrypted and server.has_extn("STARTTLS"):
+            encrypted = True
             server.starttls(context=self.tls_context())
             server.ehlo()  # re-identify ourselves over TLS connection
         if self.config.user:
@@ -68,12 +70,18 @@ class Courrier:
                 )
             server.login(self.config.user, self.config.password)
 
+    def open(self) -> smtplib.SMTP:
+        address = self.config.host, str(self.config.port)
+        if self.config.implicit_tls:
+            return smtplib.SMTP_SSL(
+                *address,
+                timeout=self.config.timeout,
+                context=self.tls_context(),
+            )
+        return smtplib.SMTP(*address, timeout=self.config.timeout)
+
     def connect(self):
-        server = smtplib.SMTP(
-            self.config.host,
-            str(self.config.port),
-            timeout=self.config.timeout,
-        )
+        server = self.open()
         try:
             self.prepare(server)
         except Exception:
