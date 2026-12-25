@@ -1,7 +1,7 @@
 CHANGES
 =======
 
-0.5 (unreleased)
+0.5 (2026-12-25)
 ----------------
 
   * Added the `implicit_tls` SMTP option, for the servers that expect an
