@@ -1,6 +1,6 @@
 # CHANGES
 
-## 0.5.1 (unreleased)
+## 0.5.1 (2026-12-25)
 
 - The README and this history are now written in Markdown, as PyPI no longer
   renders reStructuredText.
