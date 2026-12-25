@@ -25,10 +25,28 @@ dependencies = ["dynaconf", "minicli"]
 
 [project.optional-dependencies]
 test = ["pytest", "pytest-cov"]
-lint = ["ruff ~= 0.17.0"]
+lint = ["mypy ~= 2.5.0", "ruff ~= 0.17.0"]
 
 [project.scripts]
 postrider = "postrider:clirunner"
+
+[tool.setuptools.package-data]
+postrider = ["py.typed"]
+
+[tool.mypy]
+files = ["src"]
+python_version = "3.11"
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["dynaconf", "minicli"]
+ignore_missing_imports = true
+
+# Uses dynaconf and minicli, which have no type annotations.
+[[tool.mypy.overrides]]
+module = "postrider"
+disallow_untyped_decorators = false
+warn_return_any = false
 
 [tool.ruff]
 line-length = 79

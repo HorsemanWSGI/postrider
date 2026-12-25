@@ -1,7 +1,7 @@
 import logging
 import signal
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from email import policy
 from email.message import EmailMessage
@@ -9,6 +9,8 @@ from email.utils import localtime, make_msgid
 from io import IOBase
 from mailbox import Maildir
 from pathlib import Path
+from types import FrameType
+from typing import Any
 
 from minicli import cli, run
 
@@ -23,7 +25,7 @@ from .queue import (
 )
 
 
-def read_configuration(*config_files: str) -> Mapping:
+def read_configuration(*config_files: str | Path) -> Mapping[str, Any]:
     from dynaconf import Dynaconf
 
     return Dynaconf(
@@ -32,8 +34,7 @@ def read_configuration(*config_files: str) -> Mapping:
     )
 
 
-
-def load_configuration(config: Path) -> Mapping:
+def load_configuration(config: Path) -> Mapping[str, Any]:
     """Read the configuration file of a command, or exit with an error."""
     if not Path(config).is_file():
         sys.exit(f"{config}: no such file")
@@ -45,9 +46,11 @@ def load_configuration(config: Path) -> Mapping:
     return settings
 
 
-def get_section(config: Path, settings: Mapping, *names: str) -> Mapping:
+def get_section(
+    config: Path, settings: Mapping[str, Any], *names: str
+) -> Mapping[str, Any]:
     """Get a section of the configuration, or exit with an error."""
-    section = settings
+    section: Any = settings
     for name in names:
         section = section.get(name)
         if section is None:
@@ -55,7 +58,9 @@ def get_section(config: Path, settings: Mapping, *names: str) -> Mapping:
     return section
 
 
-def get_box_path(config: Path, settings: Mapping, name: str) -> Path:
+def get_box_path(
+    config: Path, settings: Mapping[str, Any], name: str
+) -> Path:
     """Get the path of a box, or exit with an error."""
     path = get_section(config, settings, "box", name).get("path")
     if path is None:
@@ -107,7 +112,9 @@ def create_message(
     return msg
 
 
-def configure_logging(settings, debug: bool = False):
+def configure_logging(
+    settings: Mapping[str, Any], debug: bool = False
+) -> logging.Logger:
     if debug:
         log_level = "DEBUG"
     else:
@@ -124,10 +131,10 @@ def configure_logging(settings, debug: bool = False):
 
 
 @contextmanager
-def stop_on_signal(workers: Iterable[ProcessorThread]):
+def stop_on_signal(workers: Iterable[ProcessorThread]) -> Iterator[None]:
     """Let the workers finish their current message before stopping."""
 
-    def stop(signum, frame):
+    def stop(signum: int, frame: FrameType | None) -> None:
         # A second signal stops the program at once.
         signal.signal(signum, signal.SIG_DFL)
         for worker in workers:
@@ -145,14 +152,17 @@ def stop_on_signal(workers: Iterable[ProcessorThread]):
 
 
 @cli
-def sender(config: Path, once: bool = False, debug: bool = False):
+def sender(config: Path, once: bool = False, debug: bool = False) -> None:
     settings = load_configuration(config)
     logger = configure_logging(settings, debug=debug)
     logger.info("Start Mail Sender")
-    mailer = Courrier(SMTPConfiguration.factory(
-        **get_section(config, settings, "smtp")))
+    smtp = SMTPConfiguration.factory(**get_section(config, settings, "smtp"))
+    try:
+        mailer = Courrier(smtp)
+    except ValueError as error:
+        sys.exit(f"{config}: {error}")
 
-    workers = {}
+    workers: dict[Path, ProcessorThread] = {}
     for name in get_section(config, settings, "box"):
         path = get_box_path(config, settings, name)
         if path in workers:
@@ -184,7 +194,7 @@ def sender(config: Path, once: bool = False, debug: bool = False):
 
 
 @cli
-def testmail(config: Path, boxname: str, recipient: str):
+def testmail(config: Path, boxname: str, recipient: str) -> None:
     settings = load_configuration(config)
     mailbox = Maildir(get_box_path(config, settings, boxname))
     msg = create_message(
@@ -196,7 +206,7 @@ def testmail(config: Path, boxname: str, recipient: str):
     mailbox.add(msg)
 
 
-def clirunner():
+def clirunner() -> None:
     run()
 
 

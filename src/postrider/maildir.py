@@ -1,5 +1,8 @@
 import fcntl
-from mailbox import ExternalClashError, Maildir
+import os
+import typing as t
+from collections.abc import Callable
+from mailbox import ExternalClashError, Maildir, MaildirMessage
 from pathlib import Path
 
 
@@ -10,13 +13,18 @@ class LockableMaildir(Maildir):
     Here, they use a lock file, that the system releases if the process dies.
     """
 
-    def __init__(self, dirname, factory=None, create=True):
+    def __init__(
+        self,
+        dirname: str | os.PathLike[str],
+        factory: Callable[[t.Any], MaildirMessage] | None = None,
+        create: bool = True,
+    ) -> None:
         super().__init__(dirname, factory=factory, create=create)
         path = Path(dirname).expanduser().absolute()
         self.lock_path = path / ".postrider.lock"
-        self.lock_file = None
+        self.lock_file: t.TextIO | None = None
 
-    def lock(self):
+    def lock(self) -> None:
         if self.lock_file is not None:
             return
         lock_file = self.lock_path.open("w")
@@ -31,7 +39,7 @@ class LockableMaildir(Maildir):
             raise
         self.lock_file = lock_file
 
-    def unlock(self):
+    def unlock(self) -> None:
         if self.lock_file is not None:
             self.lock_file.close()
             self.lock_file = None

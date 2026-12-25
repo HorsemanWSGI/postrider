@@ -123,6 +123,7 @@ def test_logging_level_from_envvar(tmp_path, monkeypatch):
     ("[smtp", "not a valid TOML file"),
     ("", "[smtp] section is missing"),
     ("[smtp]", "[box] section is missing"),
+    ('[smtp]\nuser = "me"', "SMTP user is set without a password"),
     ("[smtp]\n[box.mine]", '"path" is missing in [box.mine]'),
     ('[smtp]\n[box.mine]\npath = "{path}"',
      "[worker.mine] section is missing"),

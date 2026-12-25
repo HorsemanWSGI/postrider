@@ -41,6 +41,13 @@ def test_login_over_tls(server):
     server.login.assert_called_once_with("me", "secret")
 
 
+def test_user_needs_a_password(server):
+    with pytest.raises(ValueError, match="without a password"):
+        connect(user="me")
+    connect(user="me", password="")
+    server.login.assert_called_once_with("me", "")
+
+
 def test_credentials_are_never_sent_in_clear(server):
     server.has_extn.return_value = False
     with pytest.raises(smtplib.SMTPNotSupportedError):

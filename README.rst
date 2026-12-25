@@ -63,6 +63,15 @@ Each ``box`` needs a ``worker`` of the same name, even if it is empty::
   max_retry_delay = 3600
   failed_folder = "failed"
 
+``user``, ``password``
+  Leave both out if the server does not ask for authentication, for example a
+  relay that trusts your IP address. A ``user`` needs a ``password``: the
+  supported methods (CRAM-MD5, PLAIN and LOGIN) all use one, and the worker
+  refuses to start without it. If the password really is empty, set it to
+  ``""``. Client certificates, Kerberos and OAuth2 are not supported.
+
+  To keep the password out of this file, see `Environment variables`_.
+
 ``implicit_tls``
   Set it to ``true`` if the server expects an encrypted connection from the
   start, usually on port 465. Leave it to ``false`` on ports 25 and 587.

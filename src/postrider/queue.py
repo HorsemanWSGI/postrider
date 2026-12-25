@@ -4,7 +4,7 @@ import threading
 import time
 from mailbox import ExternalClashError, Maildir, MaildirMessage
 
-from .mailer import Courrier
+from .mailer import Courrier, Sender
 
 
 logger = logging.getLogger(__name__)
@@ -31,7 +31,7 @@ class ProcessorThread(threading.Thread):
                  forever: bool = True,
                  name: str = __name__,
                  retry_delay: float = RETRY_DELAY,
-                 max_retry_delay: float = MAX_RETRY_DELAY):
+                 max_retry_delay: float = MAX_RETRY_DELAY) -> None:
         super().__init__(name=name)
         self.mailer = mailer
         self.mailbox = mailbox
@@ -48,7 +48,7 @@ class ProcessorThread(threading.Thread):
         self.stopping = threading.Event()
         self.daemon = True
 
-    def stop(self):
+    def stop(self) -> None:
         """Stop the thread, once the current message is processed."""
         self.stopping.set()
 
@@ -92,15 +92,15 @@ class ProcessorThread(threading.Thread):
         return [key for key in keys
                 if key not in self.retries or self.retries[key][0] <= now]
 
-    def set_aside(self, key: str, msg: MaildirMessage, reason):
+    def set_aside(self, key: str, msg: MaildirMessage, reason: str) -> None:
         """Move a message to the failed folder, with the reason."""
         logger.error(f'{key} moved to "{self.failed_folder}": {reason}')
-        msg[ERROR_HEADER] = " ".join(str(reason).split())
+        msg[ERROR_HEADER] = " ".join(reason.split())
         # Copy first: a crash here must not lose the message.
         self.mailbox.add_folder(self.failed_folder).add(msg)
         self.mailbox.discard(key)
 
-    def process(self, sender, key: str, msg: MaildirMessage):
+    def process(self, sender: Sender, key: str, msg: MaildirMessage) -> None:
         if ERROR_HEADER in msg:
             # The message was put back from the failed folder: start afresh.
             del msg[ERROR_HEADER]
@@ -128,7 +128,7 @@ class ProcessorThread(threading.Thread):
             logger.debug(f'Discarding {key}.')
             self.mailbox.discard(key)
 
-    def salvo(self):
+    def salvo(self) -> None:
         try:
             self.mailbox.lock()
         except ExternalClashError:
@@ -154,7 +154,7 @@ class ProcessorThread(threading.Thread):
         finally:
             self.mailbox.unlock()
 
-    def run(self):
+    def run(self) -> None:
         while not self.stopping.is_set():
             try:
                 self.salvo()

@@ -2,10 +2,15 @@ import logging
 import smtplib
 import ssl
 import typing as t
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from email.message import Message
 
 
 logger = logging.getLogger(__name__)
+
+# Send a message, and return the refused recipients: address => (code, reply).
+Sender = Callable[[Message], dict[str, tuple[int, bytes]]]
 
 
 class SMTPConfiguration(t.NamedTuple):
@@ -21,7 +26,7 @@ class SMTPConfiguration(t.NamedTuple):
     implicit_tls: bool = False
 
     @classmethod
-    def factory(cls, **options):
+    def factory(cls, **options: t.Any) -> t.Self:
         """Create a configuration, whatever the case of the options.
 
         Dynaconf keeps the upper case of an environment variable when the
@@ -40,7 +45,9 @@ class SMTPConfiguration(t.NamedTuple):
 
 class Courrier:
 
-    def __init__(self, config: SMTPConfiguration):
+    def __init__(self, config: SMTPConfiguration) -> None:
+        if config.user and config.password is None:
+            raise ValueError("the SMTP user is set without a password")
         self.config = config
 
     def tls_context(self) -> ssl.SSLContext:
@@ -50,7 +57,7 @@ class Courrier:
             context.verify_mode = ssl.CERT_NONE
         return context
 
-    def prepare(self, server: smtplib.SMTP):
+    def prepare(self, server: smtplib.SMTP) -> None:
         """Greet the server, then encrypt and authenticate the session."""
         server.set_debuglevel(self.config.debug)
         code, response = server.ehlo()
@@ -68,10 +75,12 @@ class Courrier:
                     'The SMTP server does not support STARTTLS: '
                     'refusing to send the credentials in clear text'
                 )
+            assert self.config.password is not None  # see __init__
             server.login(self.config.user, self.config.password)
 
     def open(self) -> smtplib.SMTP:
-        address = self.config.host, str(self.config.port)
+        # A port can also be the name of a service, such as "smtp".
+        address: tuple[str, t.Any] = self.config.host, str(self.config.port)
         if self.config.implicit_tls:
             return smtplib.SMTP_SSL(
                 *address,
@@ -80,7 +89,7 @@ class Courrier:
             )
         return smtplib.SMTP(*address, timeout=self.config.timeout)
 
-    def connect(self):
+    def connect(self) -> smtplib.SMTP:
         server = self.open()
         try:
             self.prepare(server)
@@ -90,7 +99,7 @@ class Courrier:
         return server
 
     @contextmanager
-    def sender(self):
+    def sender(self) -> Iterator[Sender]:
         server = self.connect()
         try:
             yield server.send_message

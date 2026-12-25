@@ -11,6 +11,12 @@ CHANGES
     minute, then 2, 4 and so on, up to 1 hour. This is configurable with the
     `retry_delay` and `max_retry_delay` worker options.
 
+  * The worker refuses to start if the SMTP `user` is set without a `password`.
+    It used to send "None" as the password.
+
+  * Added the missing type annotations, and a `py.typed` file that makes them
+    available to the projects using postrider.
+
 
 0.4 (2026-12-22)
 ----------------

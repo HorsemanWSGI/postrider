@@ -18,6 +18,7 @@ jobs:
           python-version: "3.13"
       - run: pip install -e ".[lint]"
       - run: ruff check
+      - run: mypy
 
   test:
     runs-on: ubuntu-latest
